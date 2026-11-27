@@ -54,6 +54,7 @@ from icloudpd.counter import Counter
 from icloudpd.email_notifications import send_2sa_notification
 from icloudpd.filename_policies import build_filename_with_policies, create_filename_builder
 from icloudpd.log_level import LogLevel
+from icloudpd.metadata_db import sync_metadata_db
 from icloudpd.mfa_provider import MFAProvider
 from icloudpd.password_provider import PasswordProvider
 from icloudpd.paths import local_download_path, remove_unicode_chars
@@ -2028,6 +2029,60 @@ def core_single_run(
                         )
                     else:
                         pass
+
+                    if (
+                        user_config.metadata_db
+                        and not user_config.dry_run
+                        and not global_config.only_print_filenames
+                    ):
+                        try:
+
+                            def local_paths(
+                                item: PhotoAsset,
+                                *,
+                                destination: str = directory,
+                                service: PyiCloudService = icloud,
+                            ) -> tuple[str, ...]:
+                                return download_builder(
+                                    logger=logger,
+                                    folder_structure=user_config.folder_structure,
+                                    directory=destination,
+                                    primary_sizes=user_config.sizes,
+                                    force_size=user_config.force_size,
+                                    only_print_filenames=False,
+                                    set_exif_datetime=user_config.set_exif_datetime,
+                                    skip_live_photos=user_config.skip_live_photos,
+                                    live_photo_size=user_config.live_photo_size,
+                                    dry_run=True,
+                                    file_match_policy=user_config.file_match_policy,
+                                    xmp_sidecar=user_config.xmp_sidecar,
+                                    lp_filename_generator=lp_filename_generator,
+                                    filename_builder=create_filename_builder(
+                                        user_config.file_match_policy,
+                                        build_filename_cleaner(
+                                            user_config.keep_unicode_in_filenames
+                                        ),
+                                    ),
+                                    raw_policy=user_config.align_raw,
+                                    icloud=service,
+                                    counter=Counter(),
+                                    photo=item,
+                                    inspect_only=True,
+                                    live_photo_directory=user_config.live_photo_directory,
+                                ).expected_paths
+
+                            sync_metadata_db(
+                                logger,
+                                user_config.metadata_db,
+                                library_object,
+                                directory,
+                                local_paths,
+                                list(library_object.SMART_FOLDERS),
+                            )
+                        except Exception as error:
+                            # the photos are downloaded already; a stale database must not fail the run
+                            logger.warning("Skipping metadata database update: %s", error)
+                            logger.debug("Metadata database update failed", exc_info=True)
         except PyiCloudFailedLoginException as error:
             sign_in_error = apple_sign_in_error(error)
             logger.error(sign_in_error)
