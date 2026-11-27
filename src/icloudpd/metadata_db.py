@@ -65,7 +65,7 @@ def _asset_row(asset: Any, now: str) -> tuple[Any, ...]:
         _or_none(lambda: asset.filename),
         _or_none(lambda: asset.created.isoformat()),
         _or_none(lambda: asset.added_date.isoformat()),
-        _or_none(lambda: str(asset.item_type)),
+        _or_none(lambda: asset.item_type.value),
         1 if _field(asset._asset_record, "isFavorite") == 1 else 0,
         dimensions[0],
         dimensions[1],
