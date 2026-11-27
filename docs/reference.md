@@ -376,6 +376,30 @@ code 2 without doing anything. The rejected combinations are listed with each op
     ```{versionadded} 1.34.0
     ```
 
+(metadata-db-parameter)=
+`--metadata-db X`
+    
+:   Keeps a SQLite database at path `X` that mirrors how the library is organised in iCloud,
+    linked to the downloaded files (whose path only carries the date). It is updated at the end
+    of each run, in a single transaction: an interrupted update leaves the previous state.
+
+    | Table | Content |
+    |---|---|
+    | `assets` | one row per asset: iCloud `id`, `filename`, `created`, `added`, `item_type` (`image`/`movie`), `favorite`, `width`, `height`, `size`, `in_icloud` (0 once gone from the library), `deleted_at` (first run that saw it in Recently Deleted) |
+    | `files` | local files of each asset (`path` relative to [`--directory`](directory-parameter), `asset_id`); a file is only linked when its size matches the asset, so same-name assets are told apart |
+    | `albums` | user albums (`Folder/Album` for albums in folders) and smart albums (Favorites, Videos, Live, Screenshots, …), `kind` = `user` or `smart`; Hidden is not mirrored |
+    | `album_assets` | membership (`album`, `asset_id`) |
+
+    Example: files of the album "Holidays"
+
+    ```sql
+    SELECT f.path FROM album_assets aa JOIN files f ON f.asset_id = aa.asset_id
+    WHERE aa.album = 'Holidays';
+    ```
+
+    Each update lists the library and every album again, so it costs about as many requests
+    as a full download check. Not written with `--dry-run`.
+
 (file-match-policy-parameter)=
 `--file-match-policy X`
     

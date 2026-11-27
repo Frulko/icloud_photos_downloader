@@ -132,6 +132,13 @@ def add_options_for_user(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
         action="store_true",
     )
     cloned.add_argument(
+        "--metadata-db",
+        help="Keep a SQLite database at this path mirroring how the library is organised in "
+        + "iCloud (albums, Favorites and other smart albums, media type, deletion state), linked "
+        + "to the downloaded files. Updated at the end of each run (default: none)",
+        default=None,
+    )
+    cloned.add_argument(
         "--live-photo-directory",
         help="Download the video part of Live Photos to this directory instead of next to the "
         + "photo. The folder structure is applied inside it, like in --directory "
@@ -549,6 +556,7 @@ def map_to_config(user_ns: argparse.Namespace) -> UserConfig:
         skip_videos=user_ns.skip_videos,
         skip_live_photos=user_ns.skip_live_photos,
         live_photo_directory=user_ns.live_photo_directory,
+        metadata_db=user_ns.metadata_db,
         xmp_sidecar=user_ns.xmp_sidecar or user_ns.xmp_sidecar_only,
         force_size=user_ns.force_size,
         auto_delete=user_ns.auto_delete,
