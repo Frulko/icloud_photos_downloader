@@ -13,6 +13,12 @@ from pyicloud_ipd.item_type import AssetItemType
 SMART = ["Favorites", "Hidden", "Recently Deleted"]
 
 
+class Album(list[Any]):
+    def __init__(self, obj_type: str, *assets: Any) -> None:
+        super().__init__(assets)
+        self.obj_type = obj_type
+
+
 def asset(asset_id: str, *sizes: int, favorite: bool = False) -> Any:
     return SimpleNamespace(
         id=asset_id,
@@ -58,21 +64,26 @@ def test_sync_metadata_db() -> None:
             )
             return sqlite3.connect(db)
 
-        con = run([a, b, c, d], [], {"Favorites": [a], "Hidden": [d], "Vacances/Été": [a, c]})
+        fav = Album("Fav", a)
+        con = run(
+            [a, b, c, d],
+            [],
+            {"Favorites": fav, "Hidden": Album("Hid", d), "Vacances/Été": Album("X:r1", a, c)},
+        )
         assert dict(con.execute("SELECT path, asset_id FROM files")) == {
             "d/A.HEIC": "A",
             "d/A_HEVC.MOV": "A",
             "d/lp.HEIC": "B",  # not C: its size is not C's
             "d/lp-7.HEIC": "C",
         }
-        assert dict(con.execute("SELECT name, kind FROM albums")) == {
-            "Favorites": "smart",
-            "Vacances/Été": "user",
-        }  # Hidden is not mirrored
-        assert sorted(con.execute("SELECT album, asset_id FROM album_assets")) == [
-            ("Favorites", "A"),
-            ("Vacances/Été", "A"),
-            ("Vacances/Été", "C"),
+        assert sorted(con.execute("SELECT id, name, kind FROM albums")) == [
+            ("Fav", "Favorites", "smart"),
+            ("X:r1", "Vacances/Été", "user"),
+        ]  # Hidden is not mirrored
+        assert sorted(con.execute("SELECT album_id, asset_id FROM album_assets")) == [
+            ("Fav", "A"),
+            ("X:r1", "A"),
+            ("X:r1", "C"),
         ]
         assert con.execute("SELECT favorite, item_type FROM assets WHERE id='A'").fetchone() == (
             1,
@@ -81,7 +92,7 @@ def test_sync_metadata_db() -> None:
 
         # C deleted on the phone (--auto-delete removed its file), D gone for good, album removed
         os.remove(os.path.join(data, "d/lp-7.HEIC"))
-        con = run([a, b], [c], {"Favorites": [a]})
+        con = run([a, b], [c], {"Favorites": fav})
         assert con.execute("SELECT COUNT(*) FROM files WHERE asset_id='C'").fetchone() == (0,)
         state = {
             r[0]: r[1:]
@@ -91,12 +102,13 @@ def test_sync_metadata_db() -> None:
         first_deleted = con.execute("SELECT deleted_at FROM assets WHERE id='C'").fetchone()
         assert [r[0] for r in con.execute("SELECT name FROM albums")] == ["Favorites"]
 
-        # still in Recently Deleted: the first deletion date is kept
-        con = run([a, b], [c], {"Favorites": [a]})
+        # still in Recently Deleted: the first deletion date is kept; album renamed, same id
+        con = run([a, b], [c], {"Favorites": fav, "Été 2024": Album("X:r1", a)})
+        assert con.execute("SELECT name FROM albums WHERE id='X:r1'").fetchone() == ("Été 2024",)
         assert con.execute("SELECT deleted_at FROM assets WHERE id='C'").fetchone() == first_deleted
 
         # restored in iCloud
-        con = run([a, b, c], [], {"Favorites": [a]})
+        con = run([a, b, c], [], {"Favorites": fav})
         assert con.execute("SELECT in_icloud, deleted_at FROM assets WHERE id='C'").fetchone() == (
             1,
             None,
@@ -107,16 +119,32 @@ def test_sync_metadata_db() -> None:
 def test_failed_sync_keeps_previous_state() -> None:
     with tempfile.TemporaryDirectory() as data:
         db = os.path.join(data, "icloud.sqlite")
-        ok = SimpleNamespace(all=[asset("A", 3)], recently_deleted=[], albums={})
+        ok = SimpleNamespace(
+            all=[asset("A", 3)],
+            recently_deleted=[],
+            albums={"Favorites": Album("Fav", asset("A", 3))},
+        )
         sync_metadata_db(logging.getLogger("test"), db, ok, data, lambda x: [], SMART)
 
         def broken() -> Any:
             yield asset("B", 3)
             raise RuntimeError("network")
 
-        bad = SimpleNamespace(all=broken(), recently_deleted=[], albums={})
-        with contextlib.suppress(RuntimeError):
-            sync_metadata_db(logging.getLogger("test"), db, bad, data, lambda x: [], SMART)
+        class BrokenAlbum(Album):
+            def __iter__(self) -> Any:
+                return broken()
+
+        # failing while listing the library, then while listing an album (after the album
+        # tables were recreated)
+        for bad in (
+            SimpleNamespace(all=broken(), recently_deleted=[], albums={}),
+            SimpleNamespace(
+                all=[asset("A", 3)], recently_deleted=[], albums={"Favorites": BrokenAlbum("Fav")}
+            ),
+        ):
+            with contextlib.suppress(RuntimeError):
+                sync_metadata_db(logging.getLogger("test"), db, bad, data, lambda x: [], SMART)
         con = sqlite3.connect(db)
         assert list(con.execute("SELECT id, in_icloud FROM assets")) == [("A", 1)]
+        assert list(con.execute("SELECT album_id, asset_id FROM album_assets")) == [("Fav", "A")]
         con.close()

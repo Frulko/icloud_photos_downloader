@@ -29,17 +29,24 @@ CREATE TABLE IF NOT EXISTS files (
     path TEXT PRIMARY KEY,         -- relative to --directory
     asset_id TEXT NOT NULL REFERENCES assets(id)
 );
-CREATE TABLE IF NOT EXISTS albums (
-    name TEXT PRIMARY KEY,         -- "Folder/Album" for albums in folders
+CREATE INDEX IF NOT EXISTS files_asset ON files(asset_id);
+"""
+
+# rewritten in full on each run, so recreated rather than migrated
+ALBUM_SCHEMA = """
+DROP TABLE IF EXISTS album_assets;
+DROP TABLE IF EXISTS albums;
+CREATE TABLE albums (
+    id TEXT PRIMARY KEY,           -- iCloud id, kept when the album is renamed
+    name TEXT NOT NULL,            -- "Folder/Album" for albums in folders
     kind TEXT NOT NULL             -- smart | user
 );
-CREATE TABLE IF NOT EXISTS album_assets (
-    album TEXT NOT NULL REFERENCES albums(name),
+CREATE TABLE album_assets (
+    album_id TEXT NOT NULL REFERENCES albums(id),
     asset_id TEXT NOT NULL,
-    PRIMARY KEY (album, asset_id)
+    PRIMARY KEY (album_id, asset_id)
 );
-CREATE INDEX IF NOT EXISTS files_asset ON files(asset_id);
-CREATE INDEX IF NOT EXISTS album_assets_asset ON album_assets(asset_id);
+CREATE INDEX album_assets_asset ON album_assets(asset_id);
 """
 
 # ponytail: hidden photos are never downloaded, so they are not mirrored either
@@ -144,16 +151,21 @@ def sync_metadata_db(
                     ],
                 )
 
-            con.execute("DELETE FROM album_assets")
-            con.execute("DELETE FROM albums")
+            for statement in ALBUM_SCHEMA.split(";"):
+                if statement.strip():
+                    con.execute(statement)
             for name, album in library.albums.items():
                 if name in SKIPPED_ALBUMS:
                     continue
                 kind = "smart" if name in smart_album_names else "user"
-                con.execute("INSERT INTO albums (name, kind) VALUES (?, ?)", (name, kind))
+                # obj_type ends with the album's record name: stable across renames
+                album_id = album.obj_type
+                con.execute(
+                    "INSERT INTO albums (id, name, kind) VALUES (?, ?, ?)", (album_id, name, kind)
+                )
                 con.executemany(
-                    "INSERT OR IGNORE INTO album_assets (album, asset_id) VALUES (?, ?)",
-                    [(name, asset.id) for asset in album],
+                    "INSERT OR IGNORE INTO album_assets (album_id, asset_id) VALUES (?, ?)",
+                    [(album_id, asset.id) for asset in album],
                 )
         counts = con.execute(
             "SELECT (SELECT COUNT(*) FROM assets WHERE in_icloud = 1),"
