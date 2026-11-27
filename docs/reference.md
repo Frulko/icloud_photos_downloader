@@ -387,14 +387,14 @@ code 2 without doing anything. The rejected combinations are listed with each op
     |---|---|
     | `assets` | one row per asset: iCloud `id`, `filename`, `created`, `added`, `item_type` (`image`/`movie`), `favorite`, `width`, `height`, `size`, `in_icloud` (0 once gone from the library), `deleted_at` (first run that saw it in Recently Deleted) |
     | `files` | local files of each asset (`path` relative to [`--directory`](directory-parameter), `asset_id`); a file is only linked when its size matches the asset, so same-name assets are told apart |
-    | `albums` | user albums (`Folder/Album` for albums in folders) and smart albums (Favorites, Videos, Live, Screenshots, …), `kind` = `user` or `smart`; Hidden is not mirrored |
-    | `album_assets` | membership (`album`, `asset_id`) |
+    | `albums` | `id` (iCloud id, kept when the album is renamed), `name` (`Folder/Album` for albums in folders), `kind` = `user` or `smart` (Favorites, Videos, Live, Screenshots, …); Hidden is not mirrored |
+    | `album_assets` | membership (`album_id`, `asset_id`) |
 
     Example: files of the album "Holidays"
 
     ```sql
-    SELECT f.path FROM album_assets aa JOIN files f ON f.asset_id = aa.asset_id
-    WHERE aa.album = 'Holidays';
+    SELECT f.path FROM albums al JOIN album_assets aa ON aa.album_id = al.id
+    JOIN files f ON f.asset_id = aa.asset_id WHERE al.name = 'Holidays';
     ```
 
     Each update lists the library and every album again, so it costs about as many requests
