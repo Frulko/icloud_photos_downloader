@@ -1,0 +1,10 @@
+# Image du fork Frulko : icloudpd installé depuis les sources (upstream compile des binaires, inutile ici).
+# Même usage que icloudpd/icloudpd : command: icloudpd --directory /data ...
+FROM python:3.13-slim
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
+COPY . /src
+RUN pip install --no-cache-dir /src && rm -rf /src
+ENV TZ=UTC
+WORKDIR /app
+EXPOSE 8080
+CMD ["icloudpd", "--help"]

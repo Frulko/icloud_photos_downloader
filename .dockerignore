@@ -17,4 +17,5 @@ venv
 create/
 Dockerfile.test-py310
 .dockerignore.test
-check_py310_compat.py
+check_py310_compat.py.venv
+.git
