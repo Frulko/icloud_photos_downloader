@@ -5,6 +5,7 @@ Delete any files found in "Recently Deleted"
 import datetime
 import logging
 import os
+import shutil
 from typing import Callable, Sequence, Set
 
 from tzlocal import get_localzone
@@ -30,6 +31,28 @@ def delete_file_dry_run(logger: logging.Logger, path: str) -> bool:
     return True
 
 
+def deleted_target(path: str, roots: Sequence[str], deleted_directory: str) -> str:
+    """Where a downloaded file goes in deleted_directory: same path relative to the
+    root it was downloaded in, numbered if that name was already moved there"""
+    abs_path = os.path.abspath(path)
+    root = next(r for r in map(os.path.abspath, roots) if os.path.commonpath([r, abs_path]) == r)
+    target = os.path.join(deleted_directory, os.path.relpath(abs_path, root))
+    stem, ext = os.path.splitext(target)
+    n = 1
+    while os.path.exists(target):
+        target = f"{stem}-{n}{ext}"
+        n += 1
+    return target
+
+
+def move_file(logger: logging.Logger, path: str, target: str) -> bool:
+    """Keep the file: move it to the deleted directory instead of removing it"""
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.move(path, target)
+    logger.info("Moved %s to %s", path, target)
+    return True
+
+
 def autodelete_photos(
     logger: logging.Logger,
     dry_run: bool,
@@ -41,12 +64,17 @@ def autodelete_photos(
     raw_policy: RawTreatmentPolicy,
     filename_builder: Callable[[PhotoAsset], str],
     live_photo_directory: str | None = None,
+    deleted_directory: str | None = None,
 ) -> None:
     """
     Scans the "Recently Deleted" folder and deletes any matching files
     from the download directory.
     (I.e. If you delete a photo on your phone, it's also deleted on your computer.)
+    With deleted_directory, matching files are moved there instead, with the same
+    folder structure.
     """
+    # live photo videos may live in their own root; check it first, it can sit inside directory
+    roots = [d for d in (live_photo_directory, directory) if d]
     logger.info("Deleting any files found in 'Recently Deleted'...")
 
     recently_deleted = library_object.recently_deleted
@@ -132,6 +160,13 @@ def autodelete_photos(
                 )
         for path in paths:
             if os.path.exists(path):
+                if deleted_directory:
+                    target = deleted_target(path, roots, deleted_directory)
+                    if dry_run:
+                        logger.info("[DRY RUN] Would move %s to %s", path, target)
+                    else:
+                        move_file(logger, path, target)
+                    continue
                 logger.debug("Deleting %s...", path)
                 delete_local = delete_file_dry_run if dry_run else delete_file
                 delete_local(logger, path)

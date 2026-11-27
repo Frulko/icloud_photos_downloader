@@ -553,6 +553,22 @@ code 2 without doing anything. The rejected combinations are listed with each op
     [Modes of operation](mode)
     ```
 
+(deleted-directory-parameter)=
+`--deleted-directory X`
+    
+:   With [`--auto-delete`](auto-delete-parameter), the local files of assets found in the Recently
+    Deleted album are moved to this directory instead of being deleted. They keep the path they had
+    relative to [`--directory`](directory-parameter) (or to
+    [`--live-photo-directory`](live-photo-directory-parameter) for Live Photo videos stored there).
+    If a file with the same name was already moved there, the new one gets a numbered suffix
+    (`IMG_0001-1.JPG`), so nothing is ever overwritten.
+
+    Assets are only seen while they are in Recently Deleted (30 days), so `icloudpd` has to run
+    within that window, e.g. with [`--watch-with-interval`](watch-with-interval-parameter).
+    An asset restored in iCloud is downloaded again; its copy stays in the deleted directory.
+
+    Requires `--auto-delete` (exit code 2 otherwise).
+
 (delete-after-download-parameter)=
 `--delete-after-download`
     

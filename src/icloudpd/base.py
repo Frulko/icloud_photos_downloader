@@ -2024,6 +2024,7 @@ def core_single_run(
                                 build_filename_cleaner(user_config.keep_unicode_in_filenames),
                             ),
                             live_photo_directory=user_config.live_photo_directory,
+                            deleted_directory=user_config.deleted_directory,
                         )
                     else:
                         pass

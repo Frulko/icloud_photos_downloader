@@ -160,6 +160,12 @@ def add_options_for_user(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
         action="store_true",
     )
     cloned.add_argument(
+        "--deleted-directory",
+        help='With --auto-delete, move the files found in "Recently Deleted" to this directory '
+        + "instead of deleting them. The folder structure is kept inside it (default: delete)",
+        default=None,
+    )
+    cloned.add_argument(
         "--prune-orphans",
         help="Move tracked downloads that disappeared from a shared library into .icloudpd-pruned/. "
         + "Newly written files are tracked by default; existing files require explicit adoption. "
@@ -549,6 +555,7 @@ def map_to_config(user_ns: argparse.Namespace) -> UserConfig:
         skip_videos=user_ns.skip_videos,
         skip_live_photos=user_ns.skip_live_photos,
         live_photo_directory=user_ns.live_photo_directory,
+        deleted_directory=user_ns.deleted_directory,
         xmp_sidecar=user_ns.xmp_sidecar or user_ns.xmp_sidecar_only,
         force_size=user_ns.force_size,
         auto_delete=user_ns.auto_delete,
@@ -860,6 +867,14 @@ def cli() -> int:
             print(
                 "--auto-delete and --delete-after-download are mutually exclusive per configuration"
             )
+            return 2
+
+        elif [
+            user_ns
+            for user_ns in user_nses
+            if user_ns.deleted_directory and not user_ns.auto_delete
+        ]:
+            print("--deleted-directory requires --auto-delete")
             return 2
 
         elif [

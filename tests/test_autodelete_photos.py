@@ -1252,3 +1252,83 @@ class AutodeletePhotosTestCase(TestCase):
             self.assertTrue(
                 os.path.exists(os.path.join(data_dir, file_name)), f"{file_name} missing"
             )
+
+    def test_autodelete_photos_deleted_directory(self) -> None:
+        """--deleted-directory moves Recently Deleted files there, keeping the folder structure"""
+        base_dir = os.path.join(self.fixtures_path, inspect.stack()[0][3])
+        cookie_dir = os.path.join(base_dir, "cookie")
+        data_dir = os.path.join(base_dir, "data")
+        deleted_dir = os.path.join(base_dir, "deleted")
+        for dir in [base_dir, data_dir]:
+            recreate_path(dir)
+        shutil.copytree(os.path.join(self.root_path, "cookie"), cookie_dir)
+
+        def day(ts: float) -> str:
+            return f"{datetime.datetime.fromtimestamp(ts / 1000.0, tz=pytz.utc).astimezone(get_localzone()):%Y/%m/%d}"
+
+        files_to_keep = ["2018/07/30/IMG_7407.JPG"]
+        files_to_move = [
+            f"{day(1532940539000.0)}/IMG_7406.MOV",
+            f"{day(1532618424000.0)}/IMG_7383.PNG",
+        ]
+        for file_name in files_to_keep + files_to_move:
+            os.makedirs(os.path.dirname(os.path.join(data_dir, file_name)), exist_ok=True)
+            with open(os.path.join(data_dir, file_name), "w") as f:
+                f.write(file_name)
+        # a file with the same name was already moved earlier: the new one gets numbered
+        os.makedirs(os.path.dirname(os.path.join(deleted_dir, files_to_move[1])))
+        with open(os.path.join(deleted_dir, files_to_move[1]), "w") as f:
+            f.write("older")
+
+        result = run_cassette(
+            os.path.join(self.vcr_path, "autodelete_photos.yml"),
+            [
+                "--username",
+                "jdoe@gmail.com",
+                "--password",
+                "password1",
+                "--recent",
+                "0",
+                "--skip-videos",
+                "--auto-delete",
+                "--deleted-directory",
+                deleted_dir,
+                "-d",
+                data_dir,
+                "--cookie-directory",
+                cookie_dir,
+            ],
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertNotIn("Deleted ", result.output)
+        moved_png = os.path.join(deleted_dir, files_to_move[1][: -len(".PNG")] + "-1.PNG")
+        for src, dst in [
+            (files_to_move[0], os.path.join(deleted_dir, files_to_move[0])),
+            (files_to_move[1], moved_png),
+        ]:
+            assert not os.path.exists(os.path.join(data_dir, src)), f"{src} still in data"
+            with open(dst) as f:
+                assert f.read() == src, f"{dst} missing or wrong content"
+            self.assertIn(
+                f"Moved {os.path.join(data_dir, os.path.normpath(src))} to {dst}", result.output
+            )
+        with open(os.path.join(deleted_dir, files_to_move[1])) as f:
+            assert f.read() == "older", "earlier deleted file was overwritten"
+        assert os.path.exists(os.path.join(data_dir, files_to_keep[0]))
+
+    def test_deleted_directory_requires_auto_delete(self) -> None:
+        result = run_cassette(
+            os.path.join(self.vcr_path, "autodelete_photos.yml"),
+            [
+                "--username",
+                "jdoe@gmail.com",
+                "--password",
+                "password1",
+                "-d",
+                "/tmp",
+                "--deleted-directory",
+                "/tmp/x",
+            ],
+        )
+        self.assertIn("--deleted-directory requires --auto-delete", result.output)
+        self.assertEqual(result.exit_code, 2)
