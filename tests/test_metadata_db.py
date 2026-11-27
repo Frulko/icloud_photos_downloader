@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from icloudpd.metadata_db import sync_metadata_db
+from pyicloud_ipd.item_type import AssetItemType
 
 SMART = ["Favorites", "Hidden", "Recently Deleted"]
 
@@ -18,7 +19,7 @@ def asset(asset_id: str, *sizes: int, favorite: bool = False) -> Any:
         filename=f"{asset_id}.HEIC",
         created=datetime.datetime(2024, 1, 1, tzinfo=datetime.UTC),
         added_date=datetime.datetime(2024, 1, 2, tzinfo=datetime.UTC),
-        item_type="image",
+        item_type=AssetItemType.IMAGE,
         dimensions=(4032, 3024),
         size=sizes[0],
         versions={i: SimpleNamespace(size=s) for i, s in enumerate(sizes)},
@@ -73,7 +74,10 @@ def test_sync_metadata_db() -> None:
             ("Vacances/Été", "A"),
             ("Vacances/Été", "C"),
         ]
-        assert con.execute("SELECT favorite FROM assets WHERE id='A'").fetchone() == (1,)
+        assert con.execute("SELECT favorite, item_type FROM assets WHERE id='A'").fetchone() == (
+            1,
+            "image",
+        )
 
         # C deleted on the phone (--auto-delete removed its file), D gone for good, album removed
         os.remove(os.path.join(data, "d/lp-7.HEIC"))
